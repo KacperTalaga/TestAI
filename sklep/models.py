@@ -12,6 +12,14 @@ GROSZ = Decimal("0.01")
 PROCENT = Decimal("100")
 DOMYSLNA_STAWKA_VAT = Decimal("23.00")
 
+# Progi rabatu hurtowego: (minimalna wartość zamówienia, rabat w procentach).
+# Uporządkowane malejąco — pierwszy osiągnięty próg wygrywa.
+PROGI_RABATOWE = (
+    (Decimal("10000.00"), Decimal("8.00")),
+    (Decimal("5000.00"), Decimal("5.00")),
+    (Decimal("1000.00"), Decimal("3.00")),
+)
+
 
 def zaokraglij_do_groszy(kwota):
     """Zaokrągla kwotę do dwóch miejsc po przecinku (w górę od połowy)."""
@@ -199,11 +207,46 @@ class Zamowienie(models.Model):
         return zaokraglij_do_groszy(suma)
 
     @property
+    def wartosc_bez_rabatow(self):
+        """Suma wartości pozycji przed naliczeniem rabatów."""
+        suma = sum(
+            (pozycja.wartosc_netto for pozycja in self.pozycje.all()),
+            Decimal("0.00"),
+        )
+        return zaokraglij_do_groszy(suma)
+
+    @property
     def czy_zamkniete(self):
         return self.status in {
             StatusZamowienia.ZREALIZOWANE,
             StatusZamowienia.ANULOWANE,
         }
+
+    def rabat_progowy(self):
+        """Zwraca rabat procentowy należny za wartość zamówienia."""
+        wartosc = self.wartosc_bez_rabatow
+        for prog, rabat in PROGI_RABATOWE:
+            if wartosc >= prog:
+                return rabat
+        return Decimal("0.00")
+
+    def zastosuj_rabat_progowy(self):
+        """Nadaje wszystkim pozycjom rabat wynikający z wartości zamówienia.
+
+        Rabat można naliczyć wyłącznie na zamówieniu w statusie NOWE.
+        Zwraca zastosowany rabat procentowy.
+        """
+        if self.status != StatusZamowienia.NOWE:
+            raise ValueError(
+                f"Rabat progowy można naliczyć tylko na zamówieniu NOWE "
+                f"(obecnie: {self.status})."
+            )
+
+        rabat = self.rabat_progowy()
+        for pozycja in self.pozycje.all():
+            pozycja.ustaw_rabat(rabat)
+            pozycja.save(update_fields=["rabat_procent"])
+        return rabat
 
     def zatwierdz(self):
         """NOWE → W_REALIZACJI."""
