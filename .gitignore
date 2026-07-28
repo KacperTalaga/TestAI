@@ -8,6 +8,11 @@ venv/
 db.sqlite3
 *.log
 
+# Konfiguracja lokalna — wzorzec .env.example zostaje w repo
+.env
+.env.*
+!.env.example
+
 # pytest / coverage
 .pytest_cache/
 .coverage

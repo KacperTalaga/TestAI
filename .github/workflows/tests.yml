@@ -1,0 +1,28 @@
+name: Testy (informacyjnie)
+
+# Odpala pytest z coverage na każdym PR.
+# WAŻNE: to jest informacja, NIE bramka — nie blokuje merge'a.
+# (continue-on-error: true sprawia, że czerwony wynik nie zatrzymuje PR-a.)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalacja zależności
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Uruchom testy (nie blokują merge'a)
+        continue-on-error: true
+        # Zakres coverage i raport pochodzą z addopts w pytest.ini.
+        run: pytest

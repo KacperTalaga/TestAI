@@ -1,0 +1,53 @@
+name: Test Drafter
+
+# Draftuje szkice testów jednostkowych do NOWEGO/ZMIENIONEGO kodu w PR.
+# Wynik = komentarz w PR. Nic nie commituje, nic nie blokuje merge'a.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# Uprawnienia: czytanie zawartości + pisanie komentarzy w PR.
+# models: read  -> dostęp do GitHub Models (darmowy tier).
+permissions:
+  contents: read
+  pull-requests: write
+  models: read
+
+jobs:
+  draft-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (pełna historia, potrzebna do diffa)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Wygeneruj diff PR-a
+        run: |
+          git fetch origin ${{ github.base_ref }}
+          # Diff tylko plików Pythona, z pominięciem testów/migracji/settings.
+          git diff origin/${{ github.base_ref }}...HEAD \
+            -- '*.py' \
+            ':(exclude)**/tests/**' \
+            ':(exclude)**/test_*.py' \
+            ':(exclude)**/migrations/**' \
+            ':(exclude)**/settings*.py' \
+            ':(exclude)**/conftest.py' \
+            > pr.diff || true
+          echo "--- Rozmiar diffa: ---"
+          wc -l pr.diff
+
+      - name: Draftuj testy i wrzuć komentarz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          # Endpoint modelu — w PoC GitHub Models. W firmie: podmień na wewnętrzny agent.
+          MODEL_ENDPOINT: "https://models.github.ai/inference/chat/completions"
+          MODEL_NAME: "openai/gpt-4o-mini"
+        run: python ci/draft_tests.py
