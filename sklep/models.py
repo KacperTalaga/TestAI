@@ -11,6 +11,8 @@ from django.db import models
 GROSZ = Decimal("0.01")
 PROCENT = Decimal("100")
 DOMYSLNA_STAWKA_VAT = Decimal("23.00")
+LIMIT_KUPIECKI = Decimal("5000.00")
+
 
 # Progi rabatu hurtowego: (minimalna wartość zamówienia, rabat w procentach).
 # Uporządkowane malejąco — pierwszy osiągnięty próg wygrywa.
@@ -72,6 +74,19 @@ class Klient(models.Model):
 
     def czy_zadluzony(self):
         return self.saldo < 0
+
+    @property
+    def dostepny_limit(self):
+        """Ile klient może jeszcze zamówić w ramach limitu kupieckiego."""
+        return zaokraglij_do_groszy(LIMIT_KUPIECKI + self.saldo)
+
+    def czy_moze_zamowic(self, kwota):
+        """Czy zamówienie na podaną kwotę mieści się w limicie kupieckim."""
+        kwota = Decimal(kwota)
+        if kwota <= 0:
+            raise ValueError("Kwota zamówienia musi być dodatnia.")
+        return kwota <= self.dostepny_limit
+
 
 
 class Towar(models.Model):
